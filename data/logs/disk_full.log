@@ -1,0 +1,7 @@
+[2026-04-02 11:03:01] [ERROR] postgres: could not write to file "base/pgsql_tmp/pgsql_tmp8842.0": No space left on device
+[2026-04-02 11:03:02] [ERROR] postgres: FATAL:  could not write init file: No space left on device
+[2026-04-02 11:03:05] [CRITICAL] systemd-journald: Failed to write entry (ignored): No space left on device
+[2026-04-02 11:03:08] [WARN] prometheus: WAL corruption risk: chunk write failed: write /var/lib/prometheus/wal/00001234: no space left on device
+[2026-04-02 11:03:12] [ERROR] docker: Error response from daemon: mkdir /var/lib/docker/overlay2/xxx: no space left on device
+[2026-04-02 11:03:15] [INFO] df: /dev/sda1 mounted on / 100% used (0 available) — threshold alert fired
+[2026-04-02 11:03:18] [ERROR] logrotate: error copying /var/log/app/access.log.1: No space left on device

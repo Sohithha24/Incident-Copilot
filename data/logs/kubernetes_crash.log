@@ -1,0 +1,7 @@
+2026-04-02T18:55:12Z kubelet node-01 "Killing container inventory-api: Back-off restarting failed container"
+2026-04-02T18:55:13Z pod/inventory-api-5c7d9f8b6-xvz9k status=CrashLoopBackOff reason=Error restartCount=12
+2026-04-02T18:55:14Z events: Warning Unhealthy Liveness probe failed: Get "http://10.244.2.18:8080/healthz": dial tcp 10.244.2.18:8080: connect: connection refused
+2026-04-02T18:55:15Z container inventory-api: panic: runtime error: invalid memory address or nil pointer dereference
+2026-04-02T18:55:15Z container inventory-api: goroutine 1 [running]: main.main()/app/cmd/server/main.go:87
+2026-04-02T18:55:16Z deployment/inventory-api: ReplicaSet inventory-api-5c7d9f8b6 scaled — desired=3 ready=0 unavailable=3
+2026-04-02T18:55:20Z hpa: unable to get metrics for resource cpu: no metrics returned from resource metrics API

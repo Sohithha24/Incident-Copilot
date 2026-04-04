@@ -1,0 +1,20 @@
+﻿2026-03-14 02:33:45 INFO api-gateway: Incoming requests: 4200 rps
+2026-03-14 02:33:52 WARN db-pool: Connection pool at 87% capacity
+2026-03-14 02:33:58 WARN db-pool: Connection pool at 95% capacity
+2026-03-14 02:34:01 ERROR db-host:5432: max_connections exceeded
+2026-03-14 02:34:03 ERROR payment-service: Connection refused at db-host:5432
+2026-03-14 02:34:05 ERROR payment-service: Transaction failed
+2026-03-14 02:34:11 ERROR api-gateway: Service timeout
+2026-03-14 02:34:15 FATAL payment-service: Service down
+2026-03-14 03:12:10 INFO worker-node-3: Normal operation
+2026-03-14 03:14:22 WARN worker-node-3: Memory usage at 78%
+2026-03-14 03:15:45 WARN worker-node-3: Memory usage at 91%
+2026-03-14 03:16:03 ERROR kernel: Out of memory: Kill process 4821
+2026-03-14 03:16:05 ERROR data-processing-service: Unexpected shutdown
+2026-03-14 09:00:01 INFO apache: Server started successfully
+2026-03-14 10:02:33 ERROR apache: Connection refused: upstream
+2026-03-14 10:02:34 ERROR apache: Service Unavailable 503
+2026-03-14 11:00:00 INFO system: Scheduled log rotation completed
+2026-03-14 14:22:11 WARN system: Disk usage at 85% on /var/log
+2026-03-14 18:02:44 ERROR system: No space left on device
+2026-03-14 18:02:50 FATAL mysql: Database crashed

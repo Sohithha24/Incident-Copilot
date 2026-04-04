@@ -1,0 +1,6 @@
+[2026-04-02T16:40:00.112Z] [ERROR] nginx: upstream timed out (110: Connection timed out) while reading response header from upstream, upstream: "http://10.20.30.40:9200/api/search"
+[2026-04-02T16:40:01.008Z] [WARN] app: HttpClient: GET https://payments.gateway.example/v1/status — ReadTimeout after 30.0s (attempt 1/3)
+[2026-04-02T16:40:05.441Z] [ERROR] app: CircuitBreaker 'payment-gateway' OPEN after 5 consecutive failures (timeout)
+[2026-04-02T16:40:12.003Z] [ERROR] redis: Timeout connecting to server redis-cache.internal:6379 (TCP handshake > 5000ms)
+[2026-04-02T16:40:18.771Z] [WARN] grpc: dns:grpc-inventory.prod.svc:50051 — DEADLINE_EXCEEDED after 10.0s
+[2026-04-02T16:40:22.009Z] [INFO] netfilter: conntrack table full; dropping packet count=124883 (possible NAT exhaustion)

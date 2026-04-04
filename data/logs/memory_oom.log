@@ -1,0 +1,7 @@
+[2026-04-02T14:22:01Z] [ERROR] kernel: Out of memory: Kill process 88421 (java) score 892 or sacrifice child
+[2026-04-02T14:22:01Z] [CRITICAL] systemd: payment-worker.service: Main process exited, code=killed, status=9/KILL
+[2026-04-02T14:22:03Z] [WARN] cgroup: memory.limit_in_bytes exceeded for slice/payment.slice/payment-worker.service
+[2026-04-02T14:22:05Z] [ERROR] jvm: java.lang.OutOfMemoryError: Java heap space
+[2026-04-02T14:22:05Z] [ERROR] jvm:  at com.payment.batch.SettlementProcessor.run(SettlementProcessor.java:412)
+[2026-04-02T14:22:06Z] [INFO] k8s: pod payment-worker-7d9bc8f4-xk2j9 OOMKilled (exit 137) on node pool-worker-03
+[2026-04-02T14:22:10Z] [WARN] monitoring: heap usage 98% (max 4Gi) — no GC relief after Full GC x3

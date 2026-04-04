@@ -1,0 +1,6 @@
+[Wed Apr 02 09:15:22.884421 2026] [proxy:error] [pid 4412:tid 140234881234176] (111)Connection refused: AH00957: http: attempt to connect to 127.0.0.1:8080 (localhost) failed
+[Wed Apr 02 09:15:22.884512 2026] [proxy_http:error] [pid 4412:tid 140234881234176] [client 203.0.113.44:51234] AH01114: HTTP: failed to make connection to backend: localhost
+[Wed Apr 02 09:15:23.102933 2026] [mpm_prefork:error] [pid 4410:tid 4410] AH00161: server reached MaxRequestWorkers setting, consider raising the MaxRequestWorkers setting
+[Wed Apr 02 09:15:24.201844 2026] [core:error] [pid 4412:tid 140234770123008] [client 198.51.100.10:60112] AH00524: 503 Service Unavailable: /api/checkout
+[Wed Apr 02 09:15:25.003122 2026] [ssl:warn] [pid 4412:tid 140234660012032] AH01909: www.example.com:443:0 server certificate does NOT include an ID which matches the server name
+[Wed Apr 02 09:15:30.551200 2026] [proxy:error] [pid 4412:tid 140234550901248] (70007)The timeout specified has expired: AH00957: http: attempt to connect to app-tier.internal:8080 failed
