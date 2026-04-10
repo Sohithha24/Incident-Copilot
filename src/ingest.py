@@ -6,8 +6,8 @@ Discovery uses ``IngestConfig.log_file_globs`` (default: ``**/*.log``, ``**/*.tx
 ``**/*.err``) under ``data/logs/``, so every new log file in that tree is included automatically.
 
 Optional ``sync_to_qdrant=True`` (or ``INGEST_SYNC_TO_QDRANT`` when running ``python ingest.py``)
-upserts all chunk embeddings into Qdrant via ``rag_pipeline`` (default: on-disk
-``data/qdrant_storage``; see ``QDRANT_IN_MEMORY`` / ``QDRANT_LOCAL_PATH``).
+upserts all chunk embeddings into Qdrant via ``rag_pipeline`` (in-memory mode:
+``QdrantClient(':memory:')``).
 """
 
 from __future__ import annotations

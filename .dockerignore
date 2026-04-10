@@ -1,0 +1,13 @@
+.git
+.gitignore
+.cursor
+.next
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+**/.venv
+**/venv
+data/ingest_cache
+frontend/.next
+frontend/node_modules

@@ -122,6 +122,51 @@ def _error_type_counts(incidents: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"name": name, "count": count} for name, count in ordered]
 
 
+def _incident_severity(inc: dict[str, Any]) -> str:
+    analysis = inc.get("analysis")
+    if isinstance(analysis, dict):
+        triage = analysis.get("triage")
+        if isinstance(triage, dict):
+            sev = str(triage.get("severity", "")).upper().strip()
+            if sev in {"P0", "P1", "P2"}:
+                return sev
+    return "P2"
+
+
+def _severity_counts(incidents: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {"P0": 0, "P1": 0, "P2": 0}
+    for inc in incidents:
+        counts[_incident_severity(inc)] += 1
+    return counts
+
+
+def _severity_over_time(incidents: list[dict[str, Any]], days: int = 30) -> list[dict[str, Any]]:
+    from collections import defaultdict
+
+    end = datetime.utcnow().date()
+    start = end - timedelta(days=days - 1)
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: {"P0": 0, "P1": 0, "P2": 0})
+    for inc in incidents:
+        ts = inc.get("timestamp")
+        if not ts:
+            continue
+        try:
+            d = datetime.strptime(str(ts)[:19], "%Y-%m-%d %H:%M:%S").date()
+        except ValueError:
+            continue
+        if start <= d <= end:
+            day = d.isoformat()
+            counts[day][_incident_severity(inc)] += 1
+    out: list[dict[str, Any]] = []
+    cur = start
+    while cur <= end:
+        k = cur.isoformat()
+        c = counts.get(k, {"P0": 0, "P1": 0, "P2": 0})
+        out.append({"day": k, "P0": c["P0"], "P1": c["P1"], "P2": c["P2"]})
+        cur += timedelta(days=1)
+    return out
+
+
 def _read_jsonl_all(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
@@ -173,18 +218,28 @@ class AnalyzeRequest(BaseModel):
 
 class AnalyzeResponse(BaseModel):
     incident_id: str
+    timestamp: str | None = None
     triage: dict[str, Any] = Field(default_factory=dict)
     root_cause: dict[str, Any]
     fix_steps: dict[str, Any]
     postmortem: dict[str, Any]
     rag_matches: list[dict[str, Any]]
     evidence: list[dict[str, Any]] = Field(default_factory=list)
+    usage: dict[str, Any] = Field(default_factory=dict)
+    analysis_time_s: float | None = None
 
 
 class IncidentRecord(BaseModel):
     id: str
     timestamp: str | None = None
     query_preview: str | None = None
+    analysis: dict[str, Any] | None = None
+
+
+class IncidentDetail(BaseModel):
+    id: str
+    timestamp: str | None = None
+    query: str
     analysis: dict[str, Any] | None = None
 
 
@@ -218,6 +273,8 @@ class MetricsResponse(BaseModel):
     log_files_indexed: int
     incidents_per_day: list[DayCount] = Field(default_factory=list)
     error_types: list[ErrorTypeCount] = Field(default_factory=list)
+    severity_counts: dict[str, int] = Field(default_factory=dict)
+    severity_over_time: list[dict[str, Any]] = Field(default_factory=list)
     langfuse: LangfuseMetrics
 
 
@@ -237,12 +294,15 @@ def analyze(req: AnalyzeRequest) -> AnalyzeResponse:
 
     return AnalyzeResponse(
         incident_id=data["incident_id"],
+        timestamp=data.get("timestamp"),
         triage=data.get("triage", {}),
         root_cause=data["root_cause"],
         fix_steps=data["fix_steps"],
         postmortem=data["postmortem"],
         rag_matches=data["rag_matches"],
         evidence=data.get("evidence", []),
+        usage=data.get("usage", {}),
+        analysis_time_s=data.get("analysis_time_s"),
     )
 
 
@@ -261,6 +321,20 @@ def list_incidents() -> list[IncidentRecord]:
             )
         )
     return out
+
+
+@app.get("/incidents/{incident_id}", response_model=IncidentDetail)
+def get_incident(incident_id: str) -> IncidentDetail:
+    rows = _read_jsonl_all(HISTORY_PATH)
+    for r in reversed(rows):
+        if str(r.get("id", "")) == incident_id:
+            return IncidentDetail(
+                id=str(r.get("id", "")),
+                timestamp=r.get("timestamp"),
+                query=str(r.get("query", "")),
+                analysis=r.get("analysis") if isinstance(r.get("analysis"), dict) else None,
+            )
+    raise HTTPException(status_code=404, detail="Incident not found")
 
 
 @app.get("/metrics", response_model=MetricsResponse)
@@ -307,6 +381,8 @@ def metrics() -> MetricsResponse:
 
     per_day = _incidents_per_day(incidents, days=30)
     err_types = _error_type_counts(incidents)
+    sev_counts = _severity_counts(incidents)
+    sev_over_time = _severity_over_time(incidents, days=30)
 
     return MetricsResponse(
         total_incidents=len(incidents),
@@ -316,5 +392,7 @@ def metrics() -> MetricsResponse:
         log_files_indexed=log_files,
         incidents_per_day=[DayCount(**x) for x in per_day],
         error_types=[ErrorTypeCount(**x) for x in err_types],
+        severity_counts=sev_counts,
+        severity_over_time=sev_over_time,
         langfuse=langfuse,
     )

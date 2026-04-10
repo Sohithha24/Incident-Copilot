@@ -59,6 +59,7 @@ def analyze_log(log_text: str, *, persist: bool = True) -> dict[str, Any]:
     Keys: incident_id, triage, root_cause, fix_steps, postmortem, rag_matches, evidence
     """
     load_dotenv()
+    started = time.perf_counter()
     log_text = (log_text or "").strip()
     if not log_text:
         raise ValueError("log_text cannot be empty")
@@ -110,19 +111,48 @@ def analyze_log(log_text: str, *, persist: bool = True) -> dict[str, Any]:
     )
 
     incident_id = uuid.uuid4().hex
+    timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
     triage = structured.get("triage", {})
     root_cause = structured.get("root_cause", {})
     fix_steps = structured.get("fix_steps", {})
     postmortem = structured.get("postmortem", {})
+    usage = structured.get("llm_usage", {}) if isinstance(structured, dict) else {}
+    in_tokens = int(usage.get("input_tokens", 0) or 0)
+    out_tokens = int(usage.get("output_tokens", 0) or 0)
+    total_tokens = int(usage.get("total_tokens", in_tokens + out_tokens) or (in_tokens + out_tokens))
+    if total_tokens <= 0:
+        total_tokens = max(1, int((len(log_text) + len(retrieved_context) + len(json.dumps(structured))) / 4))
+        in_tokens = max(1, total_tokens // 2)
+        out_tokens = max(1, total_tokens - in_tokens)
+    estimated = bool(usage.get("estimated", True))
+    input_cost_per_million = float(os.getenv("ANTHROPIC_INPUT_COST_PER_MILLION", "3.0"))
+    output_cost_per_million = float(os.getenv("ANTHROPIC_OUTPUT_COST_PER_MILLION", "15.0"))
+    estimated_cost_usd = round(
+        (in_tokens / 1_000_000) * input_cost_per_million
+        + (out_tokens / 1_000_000) * output_cost_per_million,
+        6,
+    )
+    analysis_time_s = round(time.perf_counter() - started, 2)
+    model_used = str(usage.get("model") or model)
 
     result = {
         "incident_id": incident_id,
+        "timestamp": timestamp,
         "triage": triage,
         "root_cause": root_cause,
         "fix_steps": fix_steps,
         "postmortem": postmortem,
         "rag_matches": rag_matches,
         "evidence": structured.get("evidence", []),
+        "usage": {
+            "model": model_used,
+            "input_tokens": in_tokens,
+            "output_tokens": out_tokens,
+            "total_tokens": total_tokens,
+            "estimated_cost_usd": estimated_cost_usd,
+            "estimated": estimated,
+        },
+        "analysis_time_s": analysis_time_s,
     }
 
     if persist:
@@ -131,7 +161,7 @@ def analyze_log(log_text: str, *, persist: bool = True) -> dict[str, Any]:
             HISTORY_PATH,
             {
                 "id": incident_id,
-                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "timestamp": timestamp,
                 "query": log_text[:20000],
                 "analysis": {
                     "triage": triage,
@@ -139,6 +169,9 @@ def analyze_log(log_text: str, *, persist: bool = True) -> dict[str, Any]:
                     "fix_steps": fix_steps,
                     "postmortem": postmortem,
                     "rag_matches": rag_matches,
+                    "evidence": structured.get("evidence", []),
+                    "usage": result["usage"],
+                    "analysis_time_s": analysis_time_s,
                 },
             },
         )

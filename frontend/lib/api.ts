@@ -25,11 +25,14 @@ export type Metrics = {
   log_files_indexed: number;
   incidents_per_day: DayCount[];
   error_types: ErrorTypeCount[];
+  severity_counts: Record<string, number>;
+  severity_over_time: Array<{ day: string; P0: number; P1: number; P2: number }>;
   langfuse: LangfuseMetrics;
 };
 
 export type AnalyzeResponse = {
   incident_id: string;
+  timestamp?: string;
   triage?: {
     severity?: string;
     rationale?: string;
@@ -56,12 +59,28 @@ export type AnalyzeResponse = {
     end_line: number;
   }>;
   evidence: Array<Record<string, unknown>>;
+  usage?: {
+    model?: string;
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+    estimated_cost_usd?: number;
+    estimated?: boolean;
+  };
+  analysis_time_s?: number;
 };
 
 export type IncidentRecord = {
   id: string;
   timestamp?: string | null;
   query_preview?: string | null;
+  analysis?: Record<string, unknown> | null;
+};
+
+export type IncidentDetail = {
+  id: string;
+  timestamp?: string | null;
+  query: string;
   analysis?: Record<string, unknown> | null;
 };
 
@@ -87,6 +106,10 @@ export async function getMetrics(): Promise<Metrics> {
 
 export async function getIncidents(): Promise<IncidentRecord[]> {
   return fetchJson<IncidentRecord[]>("/incidents");
+}
+
+export async function getIncident(incidentId: string): Promise<IncidentDetail> {
+  return fetchJson<IncidentDetail>(`/incidents/${encodeURIComponent(incidentId)}`);
 }
 
 export async function analyzeLog(logText: string): Promise<AnalyzeResponse> {

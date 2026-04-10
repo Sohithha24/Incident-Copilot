@@ -37,9 +37,11 @@ class QdrantConfig:
     """
     Configuration for Qdrant indexing.
 
-    By default Qdrant uses **local on-disk** storage under ``data/qdrant_storage`` (set
-    ``QDRANT_LOCAL_PATH`` / ``QDRANT_IN_MEMORY``). No HTTP server or Docker required.
-    `host/port` are legacy fields for optional remote setups.
+    This project uses Qdrant in **in-memory** mode only:
+    ``QdrantClient(':memory:')``.
+
+    `host/port` and other server-related fields are kept as legacy placeholders
+    but are not used by the current pipeline.
     """
 
     host: str = os.getenv("QDRANT_HOST", "localhost")
@@ -50,18 +52,13 @@ class QdrantConfig:
     # Docker is optional; code will only attempt it when ``docker`` is available.
     docker_image: str = os.getenv("QDRANT_DOCKER_IMAGE", "qdrant/qdrant:latest")
     docker_container_name: str = os.getenv("QDRANT_DOCKER_CONTAINER", "incident-copilot-qdrant")
-    qdrant_storage_dir: str = os.getenv("QDRANT_STORAGE_DIR", "data/qdrant")
     qdrant_binary_path: str = os.getenv("QDRANT_BINARY_PATH", "")
     qdrant_start_args: str = os.getenv("QDRANT_START_ARGS", "")
-    allow_docker_start: bool = os.getenv("QDRANT_ALLOW_DOCKER_START", "true").lower() in (
+    allow_docker_start: bool = os.getenv("QDRANT_ALLOW_DOCKER_START", "false").lower() in (
         "1",
         "true",
         "yes",
     )
-
-    # Timeouts / retries while waiting for Qdrant to become reachable.
-    start_timeout_s: int = int(os.getenv("QDRANT_START_TIMEOUT_S", "60"))
-    start_poll_interval_s: float = float(os.getenv("QDRANT_START_POLL_INTERVAL_S", "0.5"))
 
     # Upsert behavior
     recreate_collection: bool = os.getenv("QDRANT_RECREATE_COLLECTION", "false").lower() in (
@@ -74,26 +71,9 @@ class QdrantConfig:
     # Search behavior
     default_top_k: int = int(os.getenv("RAG_DEFAULT_TOP_K", "3"))
 
-    # Persistence: local on-disk Qdrant (default) so embeddings survive across processes.
-    # Set QDRANT_IN_MEMORY=true to use ``:memory:`` only (no cross-run RAG corpus).
-    in_memory_only: bool = field(
-        default_factory=lambda: os.getenv("QDRANT_IN_MEMORY", "").lower() in ("1", "true", "yes")
-    )
-    local_storage_path: str = field(
-        default_factory=lambda: (os.getenv("QDRANT_LOCAL_PATH", "data/qdrant_storage") or "data/qdrant_storage").strip()
-    )
-
     @property
     def url(self) -> str:
         return f"http://{self.host}:{self.port}"
-
-    @property
-    def storage_path(self) -> Path:
-        # Relative path is relative to the project root (parent of ``src``).
-        p = Path(self.qdrant_storage_dir)
-        if p.is_absolute():
-            return p
-        return (Path(__file__).resolve().parent.parent / p).resolve()
 
 
 class QdrantConnectionError(RuntimeError):
@@ -145,9 +125,7 @@ def ensure_local_qdrant(qcfg: QdrantConfig) -> None:
 
 def create_qdrant_client(qcfg: QdrantConfig | None = None) -> Any:
     """
-    Return a Qdrant client: persistent local directory by default, or ``:memory:`` if configured.
-
-    Local path is resolved under the project root when relative (sibling of ``src/``).
+    Return an in-memory Qdrant client.
     """
     try:
         from qdrant_client import QdrantClient
@@ -156,17 +134,9 @@ def create_qdrant_client(qcfg: QdrantConfig | None = None) -> Any:
             "qdrant-client is required. Install with: pip install qdrant-client"
         ) from e
 
-    qcfg = qcfg or QdrantConfig()
-    if qcfg.in_memory_only:
-        logger.debug("Qdrant client: in-memory mode")
-        return QdrantClient(":memory:")
-
-    p = Path(qcfg.local_storage_path)
-    if not p.is_absolute():
-        p = (Path(__file__).resolve().parent.parent / p).resolve()
-    p.mkdir(parents=True, exist_ok=True)
-    logger.info("Qdrant client: local persistence at %s", p)
-    return QdrantClient(path=str(p))
+    _ = qcfg or QdrantConfig()
+    logger.debug("Qdrant client: in-memory mode")
+    return QdrantClient(":memory:")
 
 
 def _batched(items: Sequence[Any], batch_size: int) -> Iterator[Sequence[Any]]:

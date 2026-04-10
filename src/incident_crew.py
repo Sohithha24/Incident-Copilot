@@ -34,6 +34,51 @@ def _parse_json(text: str) -> dict[str, Any]:
         raise
 
 
+def _parse_json_or_repair(
+    client: anthropic.Anthropic,
+    *,
+    model: str,
+    raw_text: str,
+    schema_hint: str,
+    observation_name: str,
+) -> dict[str, Any]:
+    """
+    Parse a JSON object from the model output. If invalid JSON is returned,
+    do a single, small follow-up generation to repair it into valid JSON.
+    """
+    try:
+        return _parse_json(raw_text)
+    except json.JSONDecodeError as e:
+        repair_prompt = f"""You are a strict JSON formatter.
+
+The text below is intended to be JSON but is invalid. Fix it.
+
+{_JSON_ONLY}
+Requirements:
+- Output must be a single JSON object (not an array).
+- Preserve as much content as possible.
+- Must conform to this schema hint:
+{schema_hint}
+
+INVALID JSON:
+{raw_text}
+""".strip()
+
+        repaired, _ = _claude_phase(
+            client,
+            model=model,
+            max_tokens=700,
+            temperature=0.0,
+            user_prompt=repair_prompt,
+            observation_name=f"{observation_name}-repair",
+        )
+        try:
+            return _parse_json(repaired)
+        except json.JSONDecodeError:
+            logger.warning("JSON repair failed for %s: %s", observation_name, str(e))
+            raise
+
+
 def _tokens_per_phase(total: int) -> int:
     return max(400, min(1200, total // 3 + 150))
 
@@ -86,7 +131,7 @@ def _claude_phase(
     temperature: float,
     user_prompt: str,
     observation_name: str,
-) -> str:
+) -> tuple[str, dict[str, int]]:
     message = trace_claude_messages_create(
         lambda: client.messages.create(
             model=model,
@@ -100,9 +145,14 @@ def _claude_phase(
         messages=[{"role": "user", "content": user_prompt}],
         observation_name=observation_name,
     )
+    usage: dict[str, int] = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    if hasattr(message, "usage") and message.usage is not None:
+        usage["input_tokens"] = int(getattr(message.usage, "input_tokens", 0) or 0)
+        usage["output_tokens"] = int(getattr(message.usage, "output_tokens", 0) or 0)
+        usage["total_tokens"] = usage["input_tokens"] + usage["output_tokens"]
     if not message.content:
-        return ""
-    return message.content[0].text
+        return "", usage
+    return message.content[0].text, usage
 
 
 def run_incident_crew_sequential_anthropic(
@@ -116,6 +166,8 @@ def run_incident_crew_sequential_anthropic(
 ) -> dict[str, Any]:
     ctx = retrieved_context if retrieved_context else "[]"
     tok = _tokens_per_phase(max_tokens)
+    total_input_tokens = 0
+    total_output_tokens = 0
 
     triage_prompt = f"""You are the Triage Agent in an incident response crew.
 Classify severity for this production incident. Use:
@@ -131,7 +183,7 @@ NEW LOG:
 {log_text}
 """.strip()
 
-    triage_raw = _claude_phase(
+    triage_raw, triage_usage = _claude_phase(
         client,
         model=model,
         max_tokens=tok,
@@ -139,7 +191,15 @@ NEW LOG:
         user_prompt=triage_prompt,
         observation_name="crew-triage",
     )
-    triage = _parse_json(triage_raw)
+    total_input_tokens += triage_usage.get("input_tokens", 0)
+    total_output_tokens += triage_usage.get("output_tokens", 0)
+    triage = _parse_json_or_repair(
+        client,
+        model=model,
+        raw_text=triage_raw,
+        schema_hint='{"severity":"P0"|"P1"|"P2","rationale":"string","customer_impact":"string"}',
+        observation_name="crew-triage",
+    )
 
     analysis_prompt = f"""You are the Analysis Agent. Another agent triaged this incident as:
 {json.dumps(triage, ensure_ascii=False)}
@@ -163,7 +223,7 @@ RETRIEVED PAST INCIDENT CONTEXT:
 Rules: Ground the hypothesis in retrieved context when possible; if uncertain, say so.
 """.strip()
 
-    analysis_raw = _claude_phase(
+    analysis_raw, analysis_usage = _claude_phase(
         client,
         model=model,
         max_tokens=tok,
@@ -171,7 +231,18 @@ Rules: Ground the hypothesis in retrieved context when possible; if uncertain, s
         user_prompt=analysis_prompt,
         observation_name="crew-analysis-rag",
     )
-    analysis = _parse_json(analysis_raw)
+    total_input_tokens += analysis_usage.get("input_tokens", 0)
+    total_output_tokens += analysis_usage.get("output_tokens", 0)
+    analysis = _parse_json_or_repair(
+        client,
+        model=model,
+        raw_text=analysis_raw,
+        schema_hint=(
+            '{"root_cause":{"summary":"string","hypothesis":"string"},'
+            '"evidence":[{"source_path":"string","chunk_index":0,"start_line":0,"end_line":0,"relevant_excerpt":"string"}]}'
+        ),
+        observation_name="crew-analysis-rag",
+    )
 
     remediation_prompt = f"""You are the Remediation Agent. Prior crew outputs:
 Triage: {json.dumps(triage, ensure_ascii=False)}
@@ -192,7 +263,7 @@ NEW LOG:
 {log_text}
 """.strip()
 
-    remediation_raw = _claude_phase(
+    remediation_raw, remediation_usage = _claude_phase(
         client,
         model=model,
         max_tokens=tok,
@@ -200,7 +271,15 @@ NEW LOG:
         user_prompt=remediation_prompt,
         observation_name="crew-remediation",
     )
-    remediation = _parse_json(remediation_raw)
+    total_input_tokens += remediation_usage.get("input_tokens", 0)
+    total_output_tokens += remediation_usage.get("output_tokens", 0)
+    remediation = _parse_json_or_repair(
+        client,
+        model=model,
+        raw_text=remediation_raw,
+        schema_hint='{"fix_recommendations":{"immediate":["string"],"short_term":["string"],"long_term":["string"]}}',
+        observation_name="crew-remediation",
+    )
 
     postmortem_prompt = f"""You are the Postmortem Agent. Summarize the incident for stakeholders using:
 Triage: {json.dumps(triage, ensure_ascii=False)}
@@ -222,7 +301,7 @@ NEW LOG:
 {log_text}
 """.strip()
 
-    post_raw = _claude_phase(
+    post_raw, post_usage = _claude_phase(
         client,
         model=model,
         max_tokens=tok,
@@ -230,9 +309,27 @@ NEW LOG:
         user_prompt=postmortem_prompt,
         observation_name="crew-postmortem",
     )
-    postmortem = _parse_json(post_raw)
+    total_input_tokens += post_usage.get("input_tokens", 0)
+    total_output_tokens += post_usage.get("output_tokens", 0)
+    postmortem = _parse_json_or_repair(
+        client,
+        model=model,
+        raw_text=post_raw,
+        schema_hint=(
+            '{"postmortem":{"summary":"string","impact":"string","detection_gaps":["string"],"prevention_actions":["string"]}}'
+        ),
+        observation_name="crew-postmortem",
+    )
 
-    return _merge_crew_outputs(triage, analysis, remediation, postmortem)
+    merged = _merge_crew_outputs(triage, analysis, remediation, postmortem)
+    merged["llm_usage"] = {
+        "model": model,
+        "input_tokens": total_input_tokens,
+        "output_tokens": total_output_tokens,
+        "total_tokens": total_input_tokens + total_output_tokens,
+        "estimated": False,
+    }
+    return merged
 
 
 def run_incident_crew_crewai(
@@ -357,7 +454,17 @@ def run_incident_crew_crewai(
     for t in tasks_output[:4]:
         raw = getattr(t, "raw", None) or str(t)
         raw_outputs.append(_parse_json(raw))
-    return _merge_crew_outputs(raw_outputs[0], raw_outputs[1], raw_outputs[2], raw_outputs[3])
+    merged = _merge_crew_outputs(raw_outputs[0], raw_outputs[1], raw_outputs[2], raw_outputs[3])
+    raw_joined = " ".join(str(getattr(t, "raw", "") or "") for t in tasks_output[:4])
+    est_total = max(1, int(len(raw_joined) / 4))
+    merged["llm_usage"] = {
+        "model": model,
+        "input_tokens": max(1, est_total // 2),
+        "output_tokens": max(1, est_total // 2),
+        "total_tokens": est_total,
+        "estimated": True,
+    }
+    return merged
 
 
 def run_incident_crew(

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE, getMetrics, type Metrics } from "@/lib/api";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 function MetricCard({
   title,
@@ -70,6 +71,70 @@ export default function DashboardPage() {
           subtitle="Under data/logs"
         />
       </div>
+
+      <section className="mt-8 rounded-xl border border-zinc-800 bg-zinc-900/40 p-6">
+        <h2 className="text-sm font-medium text-zinc-400">Severity breakdown</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3">
+            <p className="text-xs uppercase tracking-wide text-red-300">P0 incidents</p>
+            <p className="mt-1 text-2xl font-semibold text-red-400">
+              {metrics?.severity_counts?.P0 ?? 0}
+            </p>
+          </div>
+          <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3">
+            <p className="text-xs uppercase tracking-wide text-amber-300">P1 incidents</p>
+            <p className="mt-1 text-2xl font-semibold text-amber-400">
+              {metrics?.severity_counts?.P1 ?? 0}
+            </p>
+          </div>
+          <div className="rounded-lg border border-blue-900/50 bg-blue-950/20 px-4 py-3">
+            <p className="text-xs uppercase tracking-wide text-blue-300">P2 incidents</p>
+            <p className="mt-1 text-2xl font-semibold text-blue-400">
+              {metrics?.severity_counts?.P2 ?? 0}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-6 h-[280px] w-full">
+          {metrics?.severity_over_time?.length ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={metrics.severity_over_time} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#27272a" vertical={false} />
+                <XAxis
+                  dataKey="day"
+                  tick={{ fill: "#71717a", fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={{ stroke: "#3f3f46" }}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={{ fill: "#71717a", fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={{ stroke: "#3f3f46" }}
+                  allowDecimals={false}
+                  width={36}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#18181b",
+                    border: "1px solid #3f3f46",
+                    borderRadius: 8,
+                  }}
+                  labelStyle={{ color: "#a1a1aa" }}
+                  itemStyle={{ color: "#e4e4e7" }}
+                />
+                <Bar dataKey="P0" stackId="sev" fill="#ef4444" />
+                <Bar dataKey="P1" stackId="sev" fill="#f59e0b" />
+                <Bar dataKey="P2" stackId="sev" fill="#3b82f6" />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <p className="flex h-full items-center justify-center text-sm text-zinc-500">
+              No severity data yet.
+            </p>
+          )}
+        </div>
+      </section>
 
       {metrics?.langfuse?.configured ? (
         <div className="mt-8">
