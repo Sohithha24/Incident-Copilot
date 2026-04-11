@@ -37,6 +37,7 @@ export default function AnalyzePage() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [activeStep, setActiveStep] = useState<number>(1);
   const [dragOver, setDragOver] = useState(false);
+  const [largeFileNotice, setLargeFileNotice] = useState(false);
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
   const [stepStartedAtMs, setStepStartedAtMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(Date.now());
@@ -104,7 +105,15 @@ export default function AnalyzePage() {
     }
     try {
       const text = await file.text();
-      setLogText(text);
+      const trimmed = text.trim();
+      const lines = trimmed.split("\n");
+      if (lines.length > 100) {
+        setLogText(lines.slice(0, 100).join("\n"));
+        setLargeFileNotice(true);
+      } else {
+        setLogText(trimmed);
+        setLargeFileNotice(false);
+      }
       setError(null);
     } catch {
       setError("Could not read file contents.");
@@ -236,9 +245,18 @@ export default function AnalyzePage() {
             </label>
           </div>
         </div>
+        {largeFileNotice ? (
+          <p className="text-xs text-amber-300/90">
+            Large file detected - analyzing first 100 lines for optimal performance
+          </p>
+        ) : null}
         <textarea
           value={logText}
-          onChange={(e) => setLogText(e.target.value)}
+          onChange={(e) => {
+            setLogText(e.target.value);
+            const n = e.target.value.split("\n").length;
+            if (n <= 100) setLargeFileNotice(false);
+          }}
           rows={14}
           placeholder="[ERROR] payment-service: Connection refused at db-host:5432"
           className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-600/50 focus:outline-none focus:ring-1 focus:ring-emerald-600/30"

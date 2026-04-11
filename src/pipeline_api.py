@@ -64,6 +64,10 @@ def analyze_log(log_text: str, *, persist: bool = True) -> dict[str, Any]:
     if not log_text:
         raise ValueError("log_text cannot be empty")
 
+    lines = log_text.split("\n")
+    if len(lines) > 100:
+        log_text = "\n".join(lines[:100])
+
     cfg = IngestConfig(logs_dir=default_logs_dir())
     cache_key = _cache_key(cfg)
     ingest_result = _load_ingest_cache(cache_key)
